@@ -526,10 +526,10 @@ type repoCacheBackend interface {
 
 // Daemon is the local agent runtime that polls for and executes tasks.
 type Daemon struct {
-	cfg        Config
-	client     *Client
-	repoCache  repoCacheBackend
-	skillCache *SkillBundleCache
+	cfg              Config
+	client           *Client
+	repoCache        repoCacheBackend
+	skillCache       *SkillBundleCache
 	warmPool         *agent.WarmSessionPool
 	larkCLIInstaller *larkCLIInstaller
 	logger           *slog.Logger
@@ -3669,6 +3669,9 @@ func (d *Daemon) workspaceAgentGitIdentityMode(workspaceID string) string {
 	if err := json.Unmarshal(ws.settings, &s); err != nil {
 		return "host"
 	}
+	if s.AgentGitIdentityMode == protocol.TaskCreatorSSHMode {
+		return protocol.TaskCreatorSSHMode
+	}
 	if s.GitHubEnabled != nil && !*s.GitHubEnabled {
 		return "host"
 	}
@@ -3683,6 +3686,9 @@ func (d *Daemon) workspaceAgentGitIdentityMode(workspaceID string) string {
 // single-repository tasks and multi-repository workspaces sharing one GitHub
 // App installation. Returns (token, botMode).
 func (d *Daemon) resolveTaskManagedGitHubToken(ctx context.Context, task Task) (string, bool) {
+	if task.AgentGitIdentityMode == protocol.TaskCreatorSSHMode {
+		return "", false
+	}
 	mode := d.workspaceAgentGitIdentityMode(task.WorkspaceID)
 	if mode != "bot" && task.AgentGitIdentityMode == "bot" {
 		d.mu.Lock()
@@ -9944,6 +9950,28 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		agentCustomEnv = task.Agent.CustomEnv
 	}
 	layerCustomEnvAndHermesHome(agentEnv, agentCustomEnv, env.HermesHome, d.logger)
+	if task.AgentGitIdentityMode == protocol.TaskCreatorSSHMode {
+		if runtime.GOOS != "linux" || task.GitTaskCreator == nil || localAssignment != nil || d.cfg.HealthPort <= 0 {
+			return TaskResult{}, fmt.Errorf("task creator Git mode requires a human Issue creator and a daemon-managed checkout")
+		}
+		binary, err := os.Executable()
+		if err != nil {
+			return TaskResult{}, fmt.Errorf("resolve task SSH helper: %w", err)
+		}
+		agentEnv["GIT_SSH_COMMAND"] = "'" + strings.ReplaceAll(binary, "'", `'\''`) + "' repo task-ssh"
+		agentEnv["GIT_SSH_VARIANT"] = "ssh"
+		// Authoritative process identity also overrides any inherited Git author variables.
+		agentEnv["GIT_AUTHOR_NAME"] = task.GitTaskCreator.Username
+		agentEnv["GIT_AUTHOR_EMAIL"] = task.GitTaskCreator.Email
+		agentEnv["GIT_COMMITTER_NAME"] = task.GitTaskCreator.Username
+		agentEnv["GIT_COMMITTER_EMAIL"] = task.GitTaskCreator.Email
+		for _, key := range []string{"GIT_CONFIG_PARAMETERS", "GIT_SSH", "SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS"} {
+			agentEnv[key] = ""
+		}
+		agentEnv["GIT_CONFIG_COUNT"] = "0"
+		agentEnv["GIT_TERMINAL_PROMPT"] = "0"
+	}
+
 	// Inject Lark auth sidecar env vars AFTER custom_env so agent settings
 	// cannot override the loopback proxy address, ephemeral CA, or token.
 	if larkSidecar != nil {
@@ -9996,7 +10024,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		agentEnv["MULTICA_DSH_SESSION_ROOT"] = dshSessionRoot
 		agentEnv["DSH_TELEMETRY_DISABLED"] = "1"
 	}
-	taskWarmPool := selectTaskWarmPool(d.warmPool, usesCustomProfileCommand, env.LocalWorktree != nil, larkSidecar != nil)
+	taskWarmPool := selectTaskWarmPool(d.warmPool, usesCustomProfileCommand, env.LocalWorktree != nil, larkSidecar != nil || task.AgentGitIdentityMode == protocol.TaskCreatorSSHMode)
 	codexShellEnv := agentEnv
 	if provider == "codex" && taskWarmPool != nil {
 		// Ensure Codex's managed shell_environment_policy allowlist permits
@@ -10256,6 +10284,8 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		InitiatorGitName:     task.InitiatorGitName,
 		InitiatorGitEmail:    task.InitiatorGitEmail,
 		AgentGitIdentityMode: task.AgentGitIdentityMode,
+		GitTaskCreator:       task.GitTaskCreator,
+		SSHCheckouts:         &sync.Map{},
 		GitHubBotName:        task.GitHubBotName,
 		GitHubBotEmail:       task.GitHubBotEmail,
 	})

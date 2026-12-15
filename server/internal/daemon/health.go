@@ -13,10 +13,12 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/daemon/repocache"
 	"github.com/multica-ai/multica/server/internal/util"
+	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
 // HealthResponse is returned by the daemon's local health endpoint.
@@ -336,6 +338,8 @@ type activeRepoCheckoutTask struct {
 	InitiatorGitName     string
 	InitiatorGitEmail    string
 	AgentGitIdentityMode string
+	GitTaskCreator       *protocol.TaskGitCreator
+	SSHCheckouts         *sync.Map
 	GitHubBotName        string
 	GitHubBotEmail       string
 }
@@ -695,6 +699,7 @@ func (d *Daemon) serveHealth(ctx context.Context, ln net.Listener, startedAt tim
 	mux.HandleFunc("/storage/clean", d.storageCleanHandler())
 	mux.HandleFunc("/repo/checkout", d.repoCheckoutHandler())
 	mux.HandleFunc("/repo/git-credential", d.gitCredentialHandler())
+	mux.HandleFunc("/repo/task-ssh", d.taskSSHHandler)
 	mux.HandleFunc("/environments/start", d.environmentStartHandler())
 	mux.HandleFunc("/environments/stop", d.environmentStopHandler())
 	mux.HandleFunc("/environments/list", d.environmentListHandler())
@@ -841,7 +846,18 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 				effectiveGitMode = "bot"
 			}
 		}
-		if effectiveGitMode == "bot" && d.client != nil {
+		creatorMode := activeTask.AgentGitIdentityMode == protocol.TaskCreatorSSHMode || effectiveGitMode == protocol.TaskCreatorSSHMode
+		if creatorMode {
+			if activeTask.AgentGitIdentityMode != protocol.TaskCreatorSSHMode || activeTask.GitTaskCreator == nil {
+				http.Error(w, "Task creator Git identity is unavailable; retry with a new run", http.StatusForbidden)
+				return
+			}
+			if req.Fresh {
+				http.Error(w, "Fresh replacement is disabled in task creator mode; use a new checkout path", http.StatusBadRequest)
+				return
+			}
+		}
+		if !creatorMode && effectiveGitMode == "bot" && d.client != nil {
 			tokenResp, tokenErr := d.client.IssueGitHubRepoToken(r.Context(), req.WorkspaceID, req.URL)
 			if tokenErr != nil {
 				d.logger.Warn("repo checkout: failed to resolve managed GitHub App token",
@@ -936,11 +952,22 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			AgentName:           req.AgentName,
 			TaskID:              req.TaskID,
 			CoAuthoredByEnabled: d.workspaceCoAuthoredByEnabled(req.WorkspaceID),
-			IsolatedGitMetadata: req.CheckoutMode == repoCheckoutModeIsolated,
+			IsolatedGitMetadata: creatorMode || req.CheckoutMode == repoCheckoutModeIsolated,
+			TaskCreatorMode:     creatorMode,
 			Fresh:               req.Fresh,
 			WorkspacesRoot:      d.cfg.WorkspacesRoot,
 			SparsePaths:         sparsePaths,
 			GitIdentity:         gitIdentity,
+		}
+		var pushTarget taskSSHTarget
+		if creatorMode {
+			params.CoAuthoredByEnabled = false
+			params.TaskCreatorName = activeTask.GitTaskCreator.Username
+			params.TaskCreatorEmail = activeTask.GitTaskCreator.Email
+			if target, ok := sshPushTarget(registeredURL); ok && activeTask.GitTaskCreator.PushAllowed {
+				pushTarget = target
+				params.TaskCreatorPushURL = target.URL()
+			}
 		}
 		if req.RetryBusy {
 			params.LockWaitTimeout = repoCheckoutLockWaitTimeout
@@ -978,6 +1005,11 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 			return
 		}
 
+		if creatorMode && pushTarget.Host != "" && activeTask.SSHCheckouts != nil {
+			if dir, err := filepath.EvalSymlinks(result.Path); err == nil {
+				activeTask.SSHCheckouts.Store(dir, pushTarget)
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(result)
 	}

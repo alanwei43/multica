@@ -158,6 +158,9 @@ func BuildOnBehalfOfBlock(name, email string) string {
 // so commits and PRs follow the workspace's chosen identity model without
 // polluting the cached runtime brief prefix (MUL-10855).
 func BuildGitIdentityBlock(mode, agentName, initiatorName, initiatorGitHubLogin, issueIdentifier, autopilotTitle string) string {
+	if mode == "task_creator_ssh" {
+		return "## Task Creator Git Identity\n\nUse `multica repo checkout <registered-url>` for this run before committing or pushing, including after resuming. The checkout configures the Issue creator as Git author and committer. Do not change the identity or push remote. If SSH authorization fails, preserve the local commits and report the failure instead of using another credential.\n\n"
+	}
 	if mode != "bot" {
 		return ""
 	}

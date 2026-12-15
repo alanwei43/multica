@@ -1044,6 +1044,11 @@ function isReplayableBody(body: BodyInit | null | undefined): boolean {
   return false;
 }
 
+interface MyTaskSshKeyResponse {
+  status: "missing" | "ready";
+  key?: { public_key: string; fingerprint: string; generated_at: string };
+}
+
 export class ApiClient {
   private parseDoc(raw: unknown, endpoint: string): Doc {
     const doc = parseWithFallback<Doc | null>(raw, DocSchema, null, {
@@ -1586,6 +1591,14 @@ export class ApiClient {
       EMPTY_REFRESH_SESSION_RESPONSE,
       { endpoint: "POST /api/auth/refresh" },
     );
+  }
+
+  getMyTaskSshKey() {
+    return this.fetch<MyTaskSshKeyResponse>("/api/me/task-ssh-key");
+  }
+
+  generateMyTaskSshKey() {
+    return this.fetch<MyTaskSshKeyResponse>("/api/me/task-ssh-key/generate", { method: "POST" });
   }
 
   async getMe(): Promise<User> {

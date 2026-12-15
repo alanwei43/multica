@@ -113,8 +113,8 @@ type Task struct {
 	ProjectWorkflow               *ProjectWorkflowData   `json:"project_workflow,omitempty"`
 	ThreadName                    string                 `json:"thread_name,omitempty"` // semantic title for provider-native session/thread history
 	Agent                         *AgentData             `json:"agent,omitempty"`
-	ModelOverride                 string                 `json:"model_override,omitempty"` // claim-time snapshot of the agent's persistent OpenClaw model override
-	ConnectedApps                 []ConnectedAppData     `json:"connected_apps,omitempty"` // per-run app capabilities mounted through runtime MCP overlays
+	ModelOverride                 string                 `json:"model_override,omitempty"`     // claim-time snapshot of the agent's persistent OpenClaw model override
+	ConnectedApps                 []ConnectedAppData     `json:"connected_apps,omitempty"`     // per-run app capabilities mounted through runtime MCP overlays
 	AppsGatewayToken              string                 `json:"apps_gateway_token,omitempty"` // task-scoped run token minted for daemon-managed CLI app auth sidecars
 	Repos                         []RepoData             `json:"repos,omitempty"`
 	ProjectID                     string                 `json:"project_id,omitempty"`                       // active project for this task, when present
@@ -213,14 +213,15 @@ type Task struct {
 	InitiatorName  string `json:"initiator_name,omitempty"`
 	InitiatorEmail string `json:"initiator_email,omitempty"`
 	// Agent Git identity fields (MUL-10855). Omitted by older servers.
-	RuntimeOwnerID       string `json:"runtime_owner_id,omitempty"`
-	AccountableUserID    string `json:"accountable_user_id,omitempty"`
-	InitiatorGitHubLogin string `json:"initiator_github_login,omitempty"`
-	InitiatorGitName     string `json:"initiator_git_name,omitempty"`
-	InitiatorGitEmail    string `json:"initiator_git_email,omitempty"`
-	AgentGitIdentityMode string `json:"agent_git_identity_mode,omitempty"`
-	GitHubBotName        string `json:"github_bot_name,omitempty"`
-	GitHubBotEmail       string `json:"github_bot_email,omitempty"`
+	RuntimeOwnerID       string                   `json:"runtime_owner_id,omitempty"`
+	AccountableUserID    string                   `json:"accountable_user_id,omitempty"`
+	InitiatorGitHubLogin string                   `json:"initiator_github_login,omitempty"`
+	InitiatorGitName     string                   `json:"initiator_git_name,omitempty"`
+	InitiatorGitEmail    string                   `json:"initiator_git_email,omitempty"`
+	AgentGitIdentityMode string                   `json:"agent_git_identity_mode,omitempty"`
+	GitTaskCreator       *protocol.TaskGitCreator `json:"git_task_creator,omitempty"`
+	GitHubBotName        string                   `json:"github_bot_name,omitempty"`
+	GitHubBotEmail       string                   `json:"github_bot_email,omitempty"`
 	// AuthToken is the task-scoped credential the server mints at claim time.
 	// The daemon injects it into the spawned agent as MULTICA_TOKEN so the
 	// agent never sees the daemon's own (often workspace-owner) credential.

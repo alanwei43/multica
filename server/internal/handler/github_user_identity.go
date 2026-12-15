@@ -27,6 +27,7 @@ import (
 
 	"github.com/multica-ai/multica/server/internal/qoderruntime"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
 const (
@@ -63,6 +64,9 @@ func workspaceAgentGitIdentityMode(settings json.RawMessage) string {
 	if parsed.Mode == AgentGitIdentityModeBot {
 		return AgentGitIdentityModeBot
 	}
+	if parsed.Mode == protocol.TaskCreatorSSHMode {
+		return protocol.TaskCreatorSSHMode
+	}
 	return AgentGitIdentityModeHost
 }
 
@@ -72,8 +76,11 @@ func validateAgentGitIdentityModeSetting(incoming map[string]any) error {
 		return nil
 	}
 	mode, ok := raw.(string)
-	if !ok || (mode != AgentGitIdentityModeBot && mode != AgentGitIdentityModeHost) {
-		return fmt.Errorf("%s must be %q or %q", agentGitIdentityModeKey, AgentGitIdentityModeBot, AgentGitIdentityModeHost)
+	if !ok || (mode != AgentGitIdentityModeBot && mode != AgentGitIdentityModeHost && mode != protocol.TaskCreatorSSHMode) {
+		return fmt.Errorf("%s must be %q, %q or %q", agentGitIdentityModeKey, AgentGitIdentityModeBot, AgentGitIdentityModeHost, protocol.TaskCreatorSSHMode)
+	}
+	if mode == protocol.TaskCreatorSSHMode && (os.Getenv("MULTICA_TASK_SSH_LOCAL") != "1" || !parseUUID(os.Getenv("MULTICA_TASK_SSH_OWNER_ID")).Valid) {
+		return fmt.Errorf("task creator SSH requires a configured local owner on the server")
 	}
 	return nil
 }

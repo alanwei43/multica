@@ -23,9 +23,9 @@ import (
 	"github.com/multica-ai/multica/server/internal/agentsecret"
 	"github.com/multica-ai/multica/server/internal/analytics"
 	"github.com/multica-ai/multica/server/internal/auth"
+	"github.com/multica-ai/multica/server/internal/connectedapps"
 	"github.com/multica-ai/multica/server/internal/daemonws"
 	"github.com/multica-ai/multica/server/internal/dbreader"
-	"github.com/multica-ai/multica/server/internal/connectedapps"
 	"github.com/multica-ai/multica/server/internal/events"
 	"github.com/multica-ai/multica/server/internal/integrations/lark"
 	"github.com/multica-ai/multica/server/internal/integrations/slack"
@@ -350,8 +350,8 @@ type DaemonRegisterRequest struct {
 	// may have registered under before switching to a persistent UUID. The
 	// handler merges any matching runtime rows into the new row so agents
 	// and tasks keep working without manual intervention.
-	LegacyDaemonIDs []string `json:"legacy_daemon_ids"`
-	DeviceName      string   `json:"device_name"`
+	LegacyDaemonIDs []string                          `json:"legacy_daemon_ids"`
+	DeviceName      string                            `json:"device_name"`
 	CLIVersion      string                            `json:"cli_version"` // multica CLI version
 	LaunchedBy      string                            `json:"launched_by"` // "desktop" when spawned by the Electron app
 	CLITools        map[string]protocol.CLIToolStatus `json:"cli_tools,omitempty"`
@@ -2732,6 +2732,9 @@ func (h *Handler) finalizeClaimDelivery(
 			response.RequestingUserName = ""
 			response.RequestingUserProfileDescription = ""
 			response.RuntimeOwnerID = ""
+			if response.GitTaskCreator != nil {
+				response.GitTaskCreator.PushAllowed = false
+			}
 		}
 		agent, aerr := qtx.GetAgentForUpdate(ctx, task.AgentID)
 		if aerr != nil {
@@ -2761,6 +2764,9 @@ func (h *Handler) finalizeClaimDelivery(
 		}
 		if response != nil {
 			response.RuntimeOwnerID = uuidToString(locked.OwnerID)
+			if response.GitTaskCreator != nil && (response.GitTaskCreator.UserID != response.RuntimeOwnerID || locked.Visibility != "private") {
+				response.GitTaskCreator.PushAllowed = false
+			}
 		}
 		if owner, oerr := qtx.GetUser(ctx, locked.OwnerID); oerr != nil {
 			slog.Debug("failed to load locked runtime owner for brief injection",
@@ -4735,7 +4741,50 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		resp.InitiatorGitEmail = originator.GitEmail
 	}
 
+	if resp.AgentGitIdentityMode == protocol.TaskCreatorSSHMode {
+		if !requestHasClientCapability(r, protocol.DaemonCapabilityTaskCreatorSSHV1) {
+			return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, &claimBuildFailure{
+				outcome: "error_task_creator_ssh_daemon_version", status: http.StatusUnprocessableEntity,
+				message: "This workspace requires task creator Git identity. Update the Multica daemon.",
+			}
+		}
+		resp.GitTaskCreator = h.resolveTaskGitCreator(r.Context(), task, parseUUID(resp.WorkspaceID), resp.Attribution)
+		if resp.GitTaskCreator != nil {
+			resp.GitTaskCreator.PushAllowed = resp.GitTaskCreator.PushAllowed && runtime.Visibility == "private" && uuidToString(runtime.OwnerID) == resp.GitTaskCreator.UserID
+		}
+	}
+
 	return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, nil
+}
+
+// resolveTaskGitCreator never substitutes the triggerer or runtime owner for
+// the Issue creator. Only verified direct-human attribution can grant push.
+func (h *Handler) resolveTaskGitCreator(ctx context.Context, task *db.AgentTaskQueue, workspaceID pgtype.UUID, attr *TaskAttribution) *protocol.TaskGitCreator {
+	if !task.IssueID.Valid || !workspaceID.Valid {
+		return nil
+	}
+	issue, err := h.Queries.GetIssueInWorkspace(ctx, db.GetIssueInWorkspaceParams{ID: task.IssueID, WorkspaceID: workspaceID})
+	if err != nil || issue.CreatorType != "member" || !issue.CreatorID.Valid {
+		return nil
+	}
+	if _, err := h.Queries.GetMemberByUserAndWorkspace(ctx, db.GetMemberByUserAndWorkspaceParams{UserID: issue.CreatorID, WorkspaceID: workspaceID}); err != nil {
+		return nil
+	}
+	creator, err := h.Queries.GetUser(ctx, issue.CreatorID)
+	if err != nil || creator.DeletedAt.Valid {
+		return nil
+	}
+	username, ok := protocol.TaskGitUsername(creator.Email)
+	if !ok {
+		return nil
+	}
+	id := uuidToString(issue.CreatorID)
+	return &protocol.TaskGitCreator{UserID: id, Username: username, Email: creator.Email, PushAllowed: taskCreatorMayPush(id, attr)}
+}
+
+func taskCreatorMayPush(creatorID string, attr *TaskAttribution) bool {
+	return creatorID != "" && attr != nil && attr.Source == "direct_human" && attr.Precise &&
+		attr.Originator != nil && attr.Originator.ID == creatorID
 }
 
 // worktreeClaimBlockReason returns a user-facing reason when this runtime must

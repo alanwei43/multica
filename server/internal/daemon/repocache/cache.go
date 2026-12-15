@@ -949,6 +949,10 @@ type WorktreeParams struct {
 	// listed as a writable root — on Linux (multica-ai/multica#2925) and on the
 	// Windows native sandbox (multica-ai/multica#6449).
 	IsolatedGitMetadata bool
+	TaskCreatorMode     bool
+	TaskCreatorName     string
+	TaskCreatorEmail    string
+	TaskCreatorPushURL  string
 	// Fresh discards what an existing checkout at the target path holds —
 	// uncommitted changes, untracked files, its branch position — and starts
 	// over on a new branch from the base ref. It deletes no branch holding
@@ -1134,7 +1138,15 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 	// shape even if a later task comes from an older CLI or a different runtime
 	// that omits the mode hint. This also makes provider transitions on a reused
 	// workdir backward compatible.
+	if params.TaskCreatorMode && isGitWorktree(worktreePath) {
+		return nil, fmt.Errorf("task creator mode will not alter a linked worktree; start with a new checkout path")
+	}
 	if params.IsolatedGitMetadata || isIsolatedCheckoutContext(ctx, worktreePath) {
+		if !params.TaskCreatorMode && isIsolatedCheckoutContext(ctx, worktreePath) {
+			if err := rejectLegacyTaskCreatorCheckout(ctx, worktreePath); err != nil {
+				return nil, err
+			}
+		}
 		result, err := c.createOrUpdateIsolatedCheckoutWithSparseContext(
 			ctx,
 			barePath,
@@ -1154,6 +1166,11 @@ func (c *Cache) CreateWorktreeContext(ctx context.Context, params WorktreeParams
 		}
 		if err := isolateWorktreeIdentityContext(ctx, barePath, worktreePath, params.GitIdentity); err != nil {
 			return nil, fmt.Errorf("isolate checkout Git identity: %w", err)
+		}
+		if params.TaskCreatorMode {
+			if err := configureTaskCreatorIdentity(ctx, worktreePath, params); err != nil {
+				return nil, fmt.Errorf("configure task creator Git identity: %w", err)
+			}
 		}
 		c.applyCoAuthoredBySettingContext(ctx, worktreePath, params)
 		if err := ctx.Err(); err != nil {

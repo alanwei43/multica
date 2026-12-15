@@ -1,4 +1,15 @@
 {
+  "task_ssh_key": {
+    "title": "任务 SSH 密钥",
+    "description": "推送前请在 Git 托管平台登记此公钥。私钥仅保留在当前实例。",
+    "public_key": "SSH 公钥",
+    "copied": "已复制",
+    "copy": "复制公钥",
+    "generating": "生成中…",
+    "generate": "生成 SSH 密钥",
+    "retry": "重试",
+    "error": "无法加载、生成或复制 SSH 公钥。"
+  },
   "issue_statuses": {
     "title": "任务状态",
     "loading": "正在加载状态...",
@@ -1879,6 +1890,9 @@
     "pr_linking_title": "PR 与任务联动",
     "github_actions": "GitHub 操作",
     "agent_git_identity": {
+      "task_creator_label": "任务创建人 SSH",
+      "task_creator_badge": "仅限本机",
+      "task_creator_description": "以 Issue 创建人署名。SSH 推送需要显式配置受信任的本机运行账号。",
       "section_title": "智能体 Git 身份",
       "section_description": "控制智能体推送代码与创建 PR 时使用的身份。存量工作区升级后默认保留兼容模式，可按需一键切换。",
       "bot_label": "托管 Bot 身份（multica[bot]）",

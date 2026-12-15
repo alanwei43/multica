@@ -1,4 +1,15 @@
 {
+  "task_ssh_key": {
+    "title": "Task SSH Key",
+    "description": "Register this public key with your Git host before pushing. The private key stays on this instance.",
+    "public_key": "SSH public key",
+    "copied": "Copied",
+    "copy": "Copy public key",
+    "generating": "Generating…",
+    "generate": "Generate SSH key",
+    "retry": "Retry",
+    "error": "Could not load, generate, or copy the SSH public key."
+  },
   "issue_statuses": {
     "title": "Issue statuses",
     "loading": "Loading statuses...",
@@ -1895,6 +1906,9 @@
     "pr_linking_title": "Pull requests & issues",
     "github_actions": "GitHub actions",
     "agent_git_identity": {
+      "task_creator_label": "Task creator SSH",
+      "task_creator_badge": "Local only",
+      "task_creator_description": "Use the Issue creator for commits. SSH push requires an explicitly configured, trusted local runtime account.",
       "section_title": "Agent Git identity",
       "section_description": "Choose which identity agents use when pushing code and opening pull requests. Existing workspaces keep host compatibility mode until switched.",
       "bot_label": "Managed Bot identity (multica[bot])",

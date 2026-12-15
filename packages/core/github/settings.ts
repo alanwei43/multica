@@ -1,6 +1,6 @@
 import type { Workspace } from "../types";
 
-export type AgentGitIdentityMode = "bot" | "host";
+export type AgentGitIdentityMode = "bot" | "host" | "task_creator_ssh";
 
 export interface GitHubSettings {
   /** Master switch. When false, every UI affordance and side-effect is gated off. */
@@ -29,7 +29,9 @@ export function deriveGitHubSettings(
   const s = (workspace?.settings ?? {}) as Record<string, unknown>;
   const enabled = s.github_enabled !== false;
   const agentGitIdentityMode: AgentGitIdentityMode =
-    s.agent_git_identity_mode === "bot" ? "bot" : "host";
+    s.agent_git_identity_mode === "bot" || s.agent_git_identity_mode === "task_creator_ssh"
+      ? s.agent_git_identity_mode
+      : "host";
   return {
     enabled,
     prSidebar: enabled && s.github_pr_sidebar_enabled !== false,

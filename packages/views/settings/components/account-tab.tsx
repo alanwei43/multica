@@ -11,6 +11,7 @@ import { AvatarUploadControl } from "../../common/avatar-upload-control";
 import { useT } from "../../i18n";
 import { DeleteAccountDialog } from "./delete-account-dialog";
 import { GitIdentitySection } from "./git-identity-section";
+import { TaskSshKeySection } from "./task-ssh-key-section";
 import {
   SettingsCard,
   SettingsRow,
@@ -194,6 +195,7 @@ export function AccountTab() {
       </SettingsSection>
 
       <GitIdentitySection />
+      {user?.id && <TaskSshKeySection key={user.id} />}
 
       <SettingsSection title={t(($) => $.workspace.danger_zone)}>
         <SettingsCard>

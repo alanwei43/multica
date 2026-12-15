@@ -1999,6 +1999,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		// account records follow the person who started a run of their own
 		// agent (RequireTrigger).
 		r.With(h.RequireSelf).Patch("/api/me", h.UpdateMe)
+		r.With(handler.RequireHumanActor).Get("/api/me/task-ssh-key", h.GetMyTaskSSHKey)
+		r.With(handler.RequireHumanActor).Post("/api/me/task-ssh-key/generate", h.GenerateMyTaskSSHKey)
 		r.With(handler.RequireHumanActor).Get("/api/me/github/connect", h.MyGitHubConnect)
 		r.With(handler.RequireHumanActor).Delete("/api/me/github", h.DisconnectMyGitHub)
 		r.With(h.RequireTrigger).Patch("/api/me/onboarding", h.PatchOnboarding)

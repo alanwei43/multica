@@ -301,6 +301,13 @@ export function CodeTab() {
                   description: t(($) => $.code.agent_git_identity.bot_description),
                 },
                 {
+                  mode: "task_creator_ssh" as const,
+                  label: t(($) => $.code.agent_git_identity.task_creator_label),
+                  badge: t(($) => $.code.agent_git_identity.task_creator_badge),
+                  badgeTone: "muted" as const,
+                  description: t(($) => $.code.agent_git_identity.task_creator_description),
+                },
+                {
                   mode: "host" as const,
                   label: t(($) => $.code.agent_git_identity.host_label),
                   badge: t(($) => $.code.agent_git_identity.host_badge),

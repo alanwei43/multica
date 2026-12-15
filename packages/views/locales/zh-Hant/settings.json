@@ -1,4 +1,15 @@
 {
+  "task_ssh_key": {
+    "title": "任務 SSH 金鑰",
+    "description": "推送前請在 Git 託管平台登記此公開金鑰。私密金鑰僅保留在目前的執行個體。",
+    "public_key": "SSH 公開金鑰",
+    "copied": "已複製",
+    "copy": "複製公開金鑰",
+    "generating": "產生中…",
+    "generate": "產生 SSH 金鑰",
+    "retry": "重試",
+    "error": "無法載入、產生或複製 SSH 公開金鑰。"
+  },
   "issue_statuses": {
     "title": "任務狀態",
     "loading": "正在載入狀態…",
@@ -1879,6 +1890,9 @@
     "pr_linking_title": "PR 與任務聯動",
     "github_actions": "GitHub 操作",
     "agent_git_identity": {
+      "task_creator_label": "任務建立者 SSH",
+      "task_creator_badge": "僅限本機",
+      "task_creator_description": "以 Issue 建立者署名。SSH 推送需要明確設定受信任的本機執行帳號。",
       "section_title": "智能體 Git 身分",
       "section_description": "控制智能體推送程式碼與建立 PR 時使用的身分。既有工作區升級後預設保留相容模式，可隨時一鍵切換。",
       "bot_label": "託管 Bot 身分（multica[bot]）",
