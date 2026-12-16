@@ -4254,6 +4254,8 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 
 		parts := make([]string, 0, len(unanswered))
+		var titleParts []string
+		needsTitle := strings.TrimSpace(resp.ThreadName) == ""
 		// Batch attachment lookups instead of one query per unanswered message
 		// (N+1). The batch orders globally by created_at, so grouping by
 		// chat_message_id keeps each message's attachments in created_at order,
@@ -4294,7 +4296,10 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 		for _, m := range unanswered {
 			if strings.TrimSpace(m.Content) != "" {
-				parts = append(parts, m.Content)
+				parts = append(parts, agentChannelChatMessage(m))
+				if needsTitle {
+					titleParts = append(titleParts, m.Content)
+				}
 			}
 			for _, a := range attsByMessage[uuidToString(m.ID)] {
 				resp.ChatMessageAttachments = append(resp.ChatMessageAttachments, ChatAttachmentMeta{
@@ -4326,7 +4331,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 				resumeParts := make([]string, 0, len(unanswered))
 				for _, m := range unanswered {
 					if !delivered[m.ID] && strings.TrimSpace(m.Content) != "" {
-						resumeParts = append(resumeParts, m.Content)
+						resumeParts = append(resumeParts, agentChannelChatMessage(m))
 					}
 				}
 				resume := strings.Join(resumeParts, "\n\n")
@@ -4357,8 +4362,8 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			}
 		}
 
-		if strings.TrimSpace(resp.ThreadName) == "" && resp.ChatMessage != "" {
-			resp.ThreadName = resp.ChatMessage
+		if needsTitle && len(titleParts) > 0 {
+			resp.ThreadName = strings.Join(titleParts, "\n\n")
 		}
 	}
 

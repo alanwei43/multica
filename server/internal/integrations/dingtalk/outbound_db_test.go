@@ -88,6 +88,7 @@ func testOutboundSealedInput(t *testing.T, scenario string, restart bool) {
 	cb.ConversationId = "group-" + suffix
 	cb.MsgId = "first-message"
 	cb.SenderStaffId = "first-sender"
+	cb.SenderNick = "First current sender"
 	cb.Text.Content = "first question"
 	cb.Text.IsReplyMsg = true
 	cb.Text.RepliedMsg = &botCallbackRepliedMessage{MsgType: "text", MsgId: "historical-message", SenderNick: "Quoted author", Content: botCallbackRepliedContent{Text: "historical <tag> || context"}}
@@ -139,6 +140,7 @@ func testOutboundSealedInput(t *testing.T, scenario string, restart bool) {
 	}
 	cb.MsgId = "second-message"
 	cb.SenderStaffId = "second-sender"
+	cb.SenderNick = "Second current sender"
 	cb.Text = botCallbackText{Content: "second question"}
 	second, ok := inboundFromCallback(cb, "delivery-"+suffix)
 	if !ok {
@@ -167,8 +169,22 @@ func testOutboundSealedInput(t *testing.T, scenario string, restart bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if scenario == "cross_generation" && len(input) != 1 {
-		t.Fatal("new generation changed the original task input")
+	wantSenders := []protocol.ChannelSenderContext{
+		{Channel: "dingtalk", SenderStaffID: "first-sender", SenderNick: "First current sender"},
+	}
+	if scenario == "merged" {
+		wantSenders = append(wantSenders, protocol.ChannelSenderContext{
+			Channel: "dingtalk", SenderStaffID: "second-sender", SenderNick: "Second current sender",
+		})
+	}
+	if len(input) != len(wantSenders) {
+		t.Fatalf("sealed input count = %d, want %d", len(input), len(wantSenders))
+	}
+	for i, want := range wantSenders {
+		var got protocol.ChannelSenderContext
+		if err := json.Unmarshal(input[i].ChannelSenderContext, &got); err != nil || got != want {
+			t.Fatalf("message %d sender = %+v, want %+v (error = %v)", i, got, want, err)
+		}
 	}
 	// The shared core may already snapshot the right provider message. Quote
 	// and Done attribution must remain correct with either core version.

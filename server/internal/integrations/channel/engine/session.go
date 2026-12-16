@@ -389,10 +389,12 @@ type AppendInput struct {
 	// resolved to; both are recorded because the outbound side needs the
 	// platform id to render a native @-mention, and a Multica user can hold
 	// more than one platform identity on the same installation.
-	SenderChannelID     string
-	ClaimToken          pgtype.UUID
-	MediaPendingSeconds float64
-	ForceFresh          bool
+	SenderChannelID string
+	// ChannelSenderContext is optional per-message agent attribution, not a routing principal.
+	ChannelSenderContext []byte
+	ClaimToken           pgtype.UUID
+	MediaPendingSeconds  float64
+	ForceFresh           bool
 	// BeforeCommit adds work that must be atomic with this message and its
 	// context-generation change. Native slash commands use it to snapshot and
 	// enqueue the task before the message becomes visible.
@@ -416,6 +418,7 @@ type StartSessionInput struct {
 	ThreadID       string
 	// SenderChannelID mirrors AppendInput.SenderChannelID.
 	SenderChannelID        string
+	ChannelSenderContext   []byte
 	ClaimToken             pgtype.UUID
 	MediaPendingSeconds    float64
 	PersistMessage         bool
@@ -530,6 +533,7 @@ func (s *ChatSession) StartSession(ctx context.Context, in StartSessionInput) (S
 		}
 		msg, err := qtx.CreateChatMessage(ctx, db.CreateChatMessageParams{
 			ID: dbid.NewV7(), ChatSessionID: session.ID, Role: "user", Content: in.Body,
+			ChannelSenderContext:    in.ChannelSenderContext,
 			ChannelMediaPendingSecs: pgtype.Float8{Float64: in.MediaPendingSeconds, Valid: in.MediaPendingSeconds > 0},
 			ChannelIngested:         pgtype.Bool{Bool: true, Valid: true},
 			ChannelContextRevision:  pgtype.Int8{Int64: 1, Valid: true},
@@ -749,6 +753,7 @@ func (s *ChatSession) AppendUserMessage(ctx context.Context, in AppendInput) (Ap
 		ChatSessionID:           in.SessionID,
 		Role:                    "user",
 		Content:                 in.Body,
+		ChannelSenderContext:    in.ChannelSenderContext,
 		MessageKind:             textOrNullIf(cmd != nil, channelCommandMessageKind),
 		ChannelMediaPendingSecs: pgtype.Float8{Float64: in.MediaPendingSeconds, Valid: in.MediaPendingSeconds > 0},
 		ChannelIngested:         pgtype.Bool{Bool: true, Valid: true},

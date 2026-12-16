@@ -169,6 +169,21 @@ func nullText(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: true}
 }
 
+// agentSenderContext selects only the inbound sender metadata, never the raw
+// callback, bot credentials, reply target, quoted sender, or message text.
+func agentSenderContext(msg channel.InboundMessage) []byte {
+	raw, err := decodeDingTalkRaw(msg)
+	if err != nil || raw.Sender == nil {
+		return nil
+	}
+	sender := *raw.Sender
+	if sender.SenderNick == "" && sender.SenderID == "" && sender.SenderStaffID == "" && sender.SenderCorpID == "" {
+		return nil
+	}
+	data, _ := json.Marshal(sender)
+	return data
+}
+
 // ---- installation routing ----
 
 type installationResolver struct{ q *db.Queries }
@@ -376,8 +391,9 @@ func (r *sessionBinder) StartSession(ctx context.Context, p engine.StartSessionP
 			InstallationID: p.Installation.ID, Sender: p.Creator,
 			BindingKey: bindingKey, BindingConfig: config, ChatType: p.Message.Source.ChatType,
 		},
-		Initiator: p.Sender,
-		Body:      p.Message.Text, CommandText: p.Message.CommandText, MessageID: p.Message.MessageID, ThreadID: p.Message.Source.ThreadID,
+		Initiator:            p.Sender,
+		ChannelSenderContext: agentSenderContext(p.Message),
+		Body:                 p.Message.Text, CommandText: p.Message.CommandText, MessageID: p.Message.MessageID, ThreadID: p.Message.Source.ThreadID,
 		ClaimToken: p.ClaimToken, MediaPendingSeconds: p.MediaPendingSeconds,
 		PersistMessage: p.PersistMessage, HistoryBoundaryPending: p.HistoryBoundaryPending,
 		BeforeCommit: beforeCommit,
@@ -464,16 +480,17 @@ func (r *sessionBinder) AppendMessage(ctx context.Context, p engine.AppendParams
 		commandText = p.Message.Text
 	}
 	result, err := r.session.AppendUserMessage(ctx, engine.AppendInput{
-		SessionID:           p.SessionID,
-		Sender:              p.Sender,
-		InstallationID:      p.InstallationID,
-		Body:                p.Message.Text,
-		CommandText:         commandText,
-		MessageID:           p.Message.MessageID,
-		ThreadID:            p.Message.Source.ThreadID,
-		ClaimToken:          p.ClaimToken,
-		MediaPendingSeconds: p.MediaPendingSeconds,
-		ForceFresh:          p.Message.ForceFresh,
+		SessionID:            p.SessionID,
+		Sender:               p.Sender,
+		InstallationID:       p.InstallationID,
+		Body:                 p.Message.Text,
+		CommandText:          commandText,
+		ChannelSenderContext: agentSenderContext(p.Message),
+		MessageID:            p.Message.MessageID,
+		ThreadID:             p.Message.Source.ThreadID,
+		ClaimToken:           p.ClaimToken,
+		MediaPendingSeconds:  p.MediaPendingSeconds,
+		ForceFresh:           p.Message.ForceFresh,
 	})
 	if err != nil {
 		return engine.AppendResult{}, err

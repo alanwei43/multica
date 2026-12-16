@@ -8,6 +8,7 @@ import (
 
 	"github.com/multica-ai/multica/server/internal/integrations/channel"
 	"github.com/multica-ai/multica/server/internal/integrations/channel/engine"
+	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
 // This file holds the translation from a DingTalk Stream callback
@@ -28,6 +29,9 @@ type botCallbackData struct {
 	AtUsers           []botCallbackAtUser `json:"atUsers"`
 	ChatbotUserId     string              `json:"chatbotUserId"`
 	SenderStaffId     string              `json:"senderStaffId"`
+	SenderNick        optionalSenderField `json:"senderNick"`
+	SenderId          optionalSenderField `json:"senderId"`
+	SenderCorpId      optionalSenderField `json:"senderCorpId"`
 	MsgId             string              `json:"msgId"`
 	OriginalMsgId     string              `json:"originalMsgId"`
 	Msgtype           string              `json:"msgtype"`
@@ -40,6 +44,27 @@ type botCallbackData struct {
 	// Decoded lazily per msgtype; absent on over-quota callbacks (errorCode
 	// 20001 strips text/content entirely).
 	Content json.RawMessage `json:"content"`
+}
+
+// optionalSenderField keeps malformed or oversized optional callback metadata
+// from breaking message delivery. It is never used for identity binding.
+type optionalSenderField string
+
+func (f *optionalSenderField) UnmarshalJSON(data []byte) error {
+	var value string
+	*f = ""
+	if json.Unmarshal(data, &value) == nil {
+		*f = optionalSenderField(boundedSenderField(value))
+	}
+	return nil
+}
+
+func boundedSenderField(value string) string {
+	value = strings.TrimSpace(value)
+	if len(value) > 512 {
+		return ""
+	}
+	return value
 }
 
 // dingTalkFlag decodes DingTalk's string flags. "1", "true", 1 and true are
@@ -259,8 +284,9 @@ func dingTalkQuotedRichTextScalar(raw json.RawMessage) json.RawMessage {
 // envelope does not. AppID is stamped by the receiving connection (it is the
 // installation's routing key) and read back only inside the resolvers.
 type dingtalkRawEvent struct {
-	AppID             string `json:"app_id"`
-	ConversationTitle string `json:"conversation_title,omitempty"`
+	AppID             string                         `json:"app_id"`
+	ConversationTitle string                         `json:"conversation_title,omitempty"`
+	Sender            *protocol.ChannelSenderContext `json:"sender,omitempty"`
 	// CurrentText is the normalized current turn before quoted-message context
 	// is prepended. It preserves adapter-generated media placeholders in their
 	// original order for platform-visible reply rendering.
@@ -361,6 +387,11 @@ func inboundFromCallbackWithBotName(data *botCallbackData, appID, botName string
 	rawEvent := dingtalkRawEvent{
 		AppID:             appID,
 		ConversationTitle: strings.TrimSpace(data.ConversationTitle),
+		Sender: &protocol.ChannelSenderContext{
+			Channel: string(TypeDingTalk), SenderNick: boundedSenderField(string(data.SenderNick)),
+			SenderID: boundedSenderField(string(data.SenderId)), SenderStaffID: boundedSenderField(data.SenderStaffId),
+			SenderCorpID: boundedSenderField(string(data.SenderCorpId)),
+		},
 	}
 	msg := channel.InboundMessage{
 		EventID:        data.MsgId,

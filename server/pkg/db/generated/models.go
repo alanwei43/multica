@@ -663,6 +663,7 @@ type ChatMessage struct {
 	ChannelOutboundMessageIds     []string           `json:"channel_outbound_message_ids"`
 	ChannelTypingSettled          bool               `json:"channel_typing_settled"`
 	WakeupID                      pgtype.UUID        `json:"wakeup_id"`
+	ChannelSenderContext          []byte             `json:"channel_sender_context"`
 }
 
 type ChatPinnedAgent struct {

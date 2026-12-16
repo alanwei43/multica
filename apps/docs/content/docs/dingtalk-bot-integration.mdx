@@ -59,6 +59,8 @@ DM the Bot in DingTalk or @-mention it in a group to trigger a linking request. 
 
 ## Give the agent work in DingTalk
 
+For new direct messages and group mentions, Multica passes the current DingTalk sender’s available display name, user ID, staff ID, and organization ID to the agent as context. This does not change account linking or permissions. When multiple messages are processed together, each keeps its own sender.
+
 ### Direct messages
 
 Send the Bot a message. When the agent finishes, it replies with the result in the DM.
